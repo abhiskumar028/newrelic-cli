@@ -39,6 +39,12 @@ export NEW_RELIC_ACCOUNT_ID="your-account-id"
   - `--limit` — the maximum number of records to return (default `0`, every record)
 - **`newrelic aimonitoring dataset-version list`** — list every version of a dataset
   - `--dataset-id` — the dataset to list versions for (required, get it from `dataset search`)
+- **`newrelic aimonitoring external-evaluation search`** — list the evaluators you score outside New Relic and how often each one flagged a response
+  - `--name` — only show evaluators whose name contains this value (case-insensitive)
+  - `--entity-guid`, `--since` — only evaluations of one entity, and how far back to look (default `7 days ago`)
+- **`newrelic aimonitoring external-evaluation findings`** — list the responses one external evaluator flagged, newest first
+  - `--name` — the evaluator (required, get it from `external-evaluation search`)
+  - `--entity-guid`, `--since`, `--limit` — only findings for one entity, how far back to look (default `7 days ago`), and how many to return (default `100`)
 
 ## Command Reference
 
@@ -249,6 +255,57 @@ Runs a NRQL `SELECT` against one of the NRDB event types reported for AI Monitor
 newrelic aimonitoring events --type summary --select "count(*), average(duration)" --where "error is true" --since "1 day ago"
 ```
 
+### `aimonitoring external-evaluation search` - List external evaluators
+
+External evaluations are scores your own systems compute and send to New Relic as `AiEvaluation` events with `evaluationSource = 'EXTERNAL'`. `search` returns one row per external evaluator in the window, sorted by findings. Evaluators that still report to `LlmMessageCustomAnalysis` are included, and `source` says which event each row came from. An evaluator that reports to both is read from `AiEvaluation` only.
+
+**Flags:** `--name` (optional, case-insensitive partial match), `--entity-guid` (optional), `--since` (default `7 days ago`).
+
+```bash
+newrelic aimonitoring external-evaluation search --since "1 day ago"
+```
+
+**Response:**
+
+```json
+[
+  {
+    "name": "answer-relevance",
+    "evaluations": 120,
+    "findings": 9,
+    "violationRate": 7.5,
+    "source": "AiEvaluation"
+  }
+]
+```
+
+### `aimonitoring external-evaluation findings` - List what an external evaluator flagged
+
+Returns the flagged results of one evaluator, newest first, from the event `search` reports for it. Use `traceId` with `aimonitoring events --type message --where "trace_id = '<traceId>' OR trace.id = '<traceId>'"` to see the prompt and response.
+
+**Flags:** `--name` (required), `--entity-guid` (optional), `--since` (default `7 days ago`), `--limit` (default `100`).
+
+```bash
+newrelic aimonitoring external-evaluation findings --name answer-relevance --limit 1
+```
+
+**Response:**
+
+```json
+[
+  {
+    "timestamp": 1765432100000,
+    "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+    "score": 0.2,
+    "threshold": 0.5,
+    "entityGuid": "MTIzfEFQTXxBUFBMSUNBVElPTnwxMjM",
+    "appName": "checkout-service",
+    "reason": "The answer does not address the question.",
+    "source": "AiEvaluation"
+  }
+]
+```
+
 ## More Query Examples
 
 ```bash
@@ -279,6 +336,9 @@ internal/aimonitoring/
 ├── command_dataset_records.go       # dataset records command
 ├── helpers.go                       # shared helpers (confirmation prompt)
 ├── command_dataset_version_list.go  # dataset-version list command
+├── command_external_evaluation.go   # external-evaluation command and shared helpers
+├── command_external_evaluation_search.go   # external-evaluation search command
+├── command_external_evaluation_findings.go # external-evaluation findings command
 ├── entity_search.go                 # paginated EntityManagement entitySearch helper
 ├── command_test.go
 ├── command_events_test.go
@@ -289,7 +349,8 @@ internal/aimonitoring/
 ├── command_dataset_delete_test.go
 ├── command_dataset_delete_version_test.go
 ├── command_dataset_records_test.go
-└── command_dataset_version_list_test.go
+├── command_dataset_version_list_test.go
+└── command_external_evaluation_test.go
 ```
 
 ## Additional Resources
